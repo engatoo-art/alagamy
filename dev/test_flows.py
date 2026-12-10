@@ -459,7 +459,7 @@ if PHP:
     assert '"#1d4f91"' in r["theme"], r
     call(admin, "save_user", {"id": newacc, "perms": {"theme": True}})
     call(newacc, "save_theme", {"brand": "#5a3d8a"})
-    assert "#5a3d8a" in call(acc, "app_bootstrap")["settings"]["theme"]
+    assert "#5a3d8a" in call(boss, "app_bootstrap")["settings"]["theme"]
     call(admin, "save_theme", {"reset": True})
     assert call(admin, "app_bootstrap")["settings"]["theme"] == ""
     ok("الألوان بتتحفظ للكل، بصلاحية، وبترجع للأصل")
