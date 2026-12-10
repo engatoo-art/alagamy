@@ -3,7 +3,7 @@ name: Build desktop and mobile apps
 on:
   push:
     branches: [main]
-    paths: ['docs/**', 'apps/**', 'server/**', '.github/workflows/apps.yml']
+    paths: ['docs/**', 'apps/**', 'server/**', 'dev/build-host.sh', '.github/workflows/apps.yml']
   workflow_dispatch:
 
 permissions:
