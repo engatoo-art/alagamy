@@ -11,10 +11,10 @@ V=$(printf '%s' "$VER" | tr -c 'A-Za-z0-9.' '-' | cut -c1-24)
 cd "$SITE"
 
 ESB="npx --yes esbuild@0.24.0"
-$ESB js/app.js --bundle --format=esm --minify --target=es2020 --legal-comments=none \
+$ESB js/app.js --bundle --format=esm --minify --target=es2020 --charset=utf8 --legal-comments=none \
   --external:./vendor/* --external:https://* --outfile=js/app.min.js --log-level=warning
 cat css/fonts.css css/app.css > /tmp/all.css
-$ESB /tmp/all.css --minify --loader:.css=css --log-level=warning > css/all.min.css
+$ESB /tmp/all.css --minify --charset=utf8 --loader:.css=css --log-level=warning > css/all.min.css
 
 # الخط العربي العادي (400) بيتحمل بدري
 PRE=$(python3 - <<'PY'
