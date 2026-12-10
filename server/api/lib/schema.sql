@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS shop_settings (
   default_commission DECIMAL(5,2) NOT NULL DEFAULT 10,
   receipt_footer VARCHAR(500) NOT NULL DEFAULT 'شكرًا لتعاملكم معنا',
   invoice_title VARCHAR(300) NOT NULL DEFAULT 'محلات عبده العجمي وأولاده (محمد وعبدالرحمن)',
+  theme VARCHAR(500) NOT NULL DEFAULT '',
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT IGNORE INTO shop_settings(id) VALUES (1);

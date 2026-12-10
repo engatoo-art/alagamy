@@ -9,15 +9,18 @@ $FN['list_customers'] = function (array $p) {
   $q = like(_t($p, 'search'));
   $rows = q('SELECT * FROM customers c WHERE (c.name LIKE ? OR c.phone LIKE ?) AND (? OR c.active) ORDER BY c.name',
     [$q, $q, (int)(_b($p, 'include_inactive') ?? false)]);
+  // الأرصدة والصناديق لكل الزباين في 4 استعلامات بس، مهما كان عدد الزباين
+  $bals = $rows ? _all_balances() : [];
+  $crates = $rows ? _all_crates() : [];
   $out = [];
   foreach ($rows as $c) {
-    $bal = _customer_balance((int)$c['id']);
+    $bal = r2((float)($bals[$c['id']] ?? 0));
     if ((_b($p, 'only_debt') ?? false) && abs($bal) < 0.005) continue;
     $out[] = [
       'id' => $c['id'], 'name' => $c['name'], 'phone' => $c['phone'], 'address' => $c['address'], 'notes' => $c['notes'],
       'credit_approved' => $c['credit_approved'], 'credit_requested' => $c['credit_requested'],
       'credit_limit' => $c['credit_limit'], 'active' => $c['active'],
-      'balance' => $bal, 'crates' => _customer_crates((int)$c['id']),
+      'balance' => $bal, 'crates' => $crates[(int)$c['id']] ?? [],
     ];
   }
   usort($out, fn($a, $b) => strcmp($a['name'], $b['name']));

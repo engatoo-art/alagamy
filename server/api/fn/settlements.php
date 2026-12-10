@@ -64,6 +64,7 @@ $FN['create_settlement'] = function (array $p) {
   $gross = $pv['totals']['gross'];
   $comm = r2($gross * $pct / 100);
   $fr = _n($p, 'freight', $pv['freight']); $un = _n($p, 'unloading', $pv['unloading']); $oth = _n($p, 'other_expenses', $pv['other_expenses']);
+  if ($fr < 0 || $un < 0 || $oth < 0) fail('المصاريف مينفعش تكون بالسالب');
   $net = r2($gross - $comm - $fr - $un - $oth);
   $no = (int)qv('SELECT COALESCE(MAX(settle_no), 0) + 1 FROM settlements');
   $stid = ins('INSERT INTO settlements(settle_no, supplier_id, created_by, total_qty_in, total_qty, total_weight, gross_sales, commission_pct,

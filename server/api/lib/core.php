@@ -23,8 +23,7 @@ function db(): PDO {
   ]);
   // كل التواريخ والأوقات بتوقيت القاهرة (بالتوقيت الصيفي)
   $off = (new DateTime('now', new DateTimeZone('Africa/Cairo')))->format('P');
-  $pdo->exec("SET time_zone = '$off'");
-  $pdo->exec("SET SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'");
+  $pdo->exec("SET time_zone = '$off', SESSION sql_mode = 'STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'");
   return $pdo;
 }
 
@@ -43,7 +42,10 @@ function cast_rows(PDOStatement $st, array $rows): array {
   $types = [];
   for ($i = 0; $i < $st->columnCount(); $i++) {
     $m = $st->getColumnMeta($i);
-    $types[$m['name']] = strtoupper($m['native_type'] ?? '');
+    $t = strtoupper($m['native_type'] ?? '');
+    // TINYINT(1) نعم/لا، وأي TINYINT تاني رقم (زي حالة الحذف 0/1/2)
+    if ($t === 'TINY' && (int)($m['len'] ?? 1) > 1) $t = 'SHORT';
+    $types[$m['name']] = $t;
   }
   foreach ($rows as &$r) {
     foreach ($r as $k => &$v) {
@@ -198,6 +200,25 @@ function _customer_balance(int $cid): float {
   );
 }
 
+/** صناديق كل الزباين في استعلام واحد (بدل استعلام لكل زبون): [customer_id => [صناديق]] */
+function _all_crates(): array {
+  $out = [];
+  foreach (q("SELECT g.customer_id, ct.id AS crate_type_id, ct.name, ct.deposit, CAST(g.cnt AS SIGNED) AS count
+    FROM (
+      SELECT customer_id, crate_type_id, SUM(given) - SUM(ret) AS cnt FROM (
+        SELECT s.customer_id, l.crate_type_id, l.crates AS given, 0 AS ret
+          FROM sale_lines l JOIN sales s ON s.id = l.sale_id
+         WHERE s.customer_id IS NOT NULL AND NOT s.voided AND l.crates > 0 AND l.deposit_unit > 0
+        UNION ALL
+        SELECT customer_id, crate_type_id, 0, count FROM crate_returns
+      ) x GROUP BY customer_id, crate_type_id HAVING SUM(given) - SUM(ret) <> 0
+    ) g JOIN crate_types ct ON ct.id = g.crate_type_id ORDER BY ct.name") as $r) {
+    $cid = (int)$r['customer_id']; unset($r['customer_id']);
+    $out[$cid][] = $r;
+  }
+  return $out;
+}
+
 function _customer_crates(int $cid): array {
   return q("SELECT ct.id AS crate_type_id, ct.name, ct.deposit, CAST(g.cnt AS SIGNED) AS count
     FROM (
@@ -284,6 +305,13 @@ function _reverse_movements(array $mvs, string $cat, string $descr, string $reas
   foreach ($mvs as $m) {
     ex('UPDATE cash_movements SET voided = ?, voided_by = ?, voided_at = NOW(6), void_reason = ? WHERE id = ?', [$state, uid(), $reason, $m['id']]);
   }
+}
+
+/** الفواتير المحذوفة بتفضل موجودة؛ قبل ما صنف من نقلة يتمسح بنفك ربطها بيه (الصنف نفسه بيفضل مكتوب في الفاتورة) */
+function _detach_voided_lines(array $siids): void {
+  if (!$siids) return;
+  ex('UPDATE sale_lines l JOIN sales s ON s.id = l.sale_id SET l.shipment_item_id = NULL
+      WHERE s.voided AND l.shipment_item_id IN (' . in_list($siids) . ')', $siids);
 }
 
 function _shipitem_sold(int $siid): float {

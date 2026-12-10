@@ -44,6 +44,7 @@ $FN['create_sale'] = function (array $p) {
   if ($cid !== null) { $c = q1('SELECT * FROM customers WHERE id = ?', [$cid]); if (!$c) fail('الزبون غير موجود'); }
   if ($ptype === 'credit' && $cid === null) fail('البيع الآجل لازم يكون لزبون مسجل');
   $disc = r2(_n($p, 'discount'));
+  if ($disc < 0) fail('الخصم مينفعش يكون بالسالب');
 
   $sid = ins('INSERT INTO sales(sale_date, customer_id, customer_name, payment_type, notes, created_by) VALUES (?,?,?,?,?,?)',
     [today(), $cid, $cid === null ? _t($p, 'customer_name') : '', $ptype, _t($p, 'notes'), uid()]);
@@ -170,6 +171,7 @@ $FN['edit_sale'] = function (array $p) {
     $vq = _n($ln, 'qty', $l['qty']); $vw = _n($ln, 'weight', $l['weight']); $vp = _n($ln, 'price', $l['price']);
     if ($vq < 0 || $vw < 0 || $vp <= 0) fail('الأرقام غير صحيحة');
     if ($l['unit'] === 'kg' && $vw <= 0) fail('اكتب الوزن');
+    if ($l['unit'] === 'count' && $vq <= 0) fail('اكتب العدد');
     if ($l['shipment_item_id'] !== null) {
       $room = (float)qv('SELECT qty FROM shipment_items WHERE id = ?', [$l['shipment_item_id']]) - _shipitem_sold((int)$l['shipment_item_id']) + $l['qty'];
       if ($vq > $room + 1e-9) fail('العدد أكبر من الموجود في النقلة (المتاح ' . fmtn($room) . ')');
@@ -213,7 +215,9 @@ $FN['decide_sale'] = function (array $p) {
     $r = _t($p, 'reason');
     ex("UPDATE sales SET approval_status = 'rejected', decided_by = ?, decided_at = NOW(6), reject_reason = ?, voided = 1, voided_by = ?,
           voided_at = NOW(6), void_reason = ? WHERE id = ?", [uid(), $r, uid(), 'رفض الآجل' . ($r !== '' ? ' — ' . $r : ''), $s['id']]);
-    _cash('out', $s['paid_amount'], 'sale_void', 'رفض آجل فاتورة رقم ' . $s['sale_no'], '', 'sale', (int)$s['id']);
+    _reverse_movements(q("SELECT * FROM cash_movements WHERE ref_type = 'sale' AND ref_id = ?", [$s['id']]),
+      'sale_void', 'رفض آجل فاتورة رقم ' . $s['sale_no'], 'رفض الآجل');
+    _log('void', 'sale', (int)$s['id'], 'رفض آجل فاتورة رقم ' . $s['sale_no'] . ' (الفاتورة اتلغت)', $s['grand_total'], $r);
   }
   return ['ok' => true];
 };
@@ -253,6 +257,7 @@ $FN['stock_adjust'] = function (array $p) {
   $sold = _shipitem_sold((int)$si['id']);
   if ($newq < $sold) fail('العدد مينفعش يقل عن اللي اتباع (' . fmtn($sold) . ')');
   if (abs($newq) < 1e-9) {
+    _detach_voided_lines([(int)$si['id']]);
     ex('DELETE FROM shipment_items WHERE id = ?', [$si['id']]);
     if (!qv('SELECT 1 FROM shipment_items WHERE shipment_id = ?', [$si['shipment_id']])) ex('DELETE FROM shipments WHERE id = ?', [$si['shipment_id']]);
   } else {

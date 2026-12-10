@@ -2,7 +2,7 @@ import { api } from '../api.js';
 import { esc, money, icon, dateLong, n, tag, PAY, emptyState, dateT } from '../ui.js';
 
 export async function render({ app, el }) {
-  const [d, cs] = await Promise.all([api.rpc('dashboard'), api.rpc('current_shift')]);
+  const [d, cs] = await Promise.all([app.take('dashboard'), app.take('current_shift')]);
   app.setPending(d.pending);
   app.setChanges(d.changes_unseen || 0);
   const max = Math.max(1, ...d.week.map((w) => n(w.total)));
@@ -17,12 +17,14 @@ export async function render({ app, el }) {
     ${app.can('sales') ? `<a class="btn lg" href="#/sale">${icon('plus')} بيع جديد</a>` : ''}
   </div>
 
-  ${cs.shift ? (cs.mine ? `<div class="alert info" style="margin-bottom:14px">عهدتك مفتوحة — المفروض في الدرج دلوقتي <b>${money(n(cs.shift.opening_amount) + n(cs.shift.live_in) - n(cs.shift.live_out))}</b>. <a href="#/cash">العهدة</a></div>`
-      : `<div class="alert info" style="margin-bottom:14px">العهدة مفتوحة باسم <b>${esc(cs.shift.user_name)}</b>. <a href="#/cash">العهدة</a></div>`)
-    : `<div class="alert warn" style="margin-bottom:14px">مفيش عهدة مفتوحة. أي محاسب هيبيع نقدي أو يحصّل لازم يفتح عهدته الأول. <a href="#/cash">افتح العهدة</a></div>`}
-  ${d.pending ? `<div class="alert warn" style="margin-bottom:14px">فيه <b>${d.pending}</b> طلب مستني موافقتك. <a href="#/approvals">افتح الموافقات</a></div>` : ''}
-  ${d.changes_today ? `<div class="alert ${d.changes_unseen ? 'warn' : 'info'}" style="margin-bottom:14px">${icon('edit')} فيه <b>${d.changes_today}</b> تعديل أو حذف النهارده${d.changes_unseen ? ` (<b>${d.changes_unseen}</b> لسه ماشفتهمش)` : ''}. <a href="#/changes">شوف التعديلات والحذف</a></div>` : ''}
-  ${needBackup ? `<div class="alert info" style="margin-bottom:14px">بقالك أكتر من أسبوع من غير نسخة احتياطية Excel. <a href="#/settings?tab=backup">نزّل نسخة دلوقتي</a></div>` : ''}
+  <div class="dash-notes">
+  ${cs.shift ? (cs.mine ? `<div class="alert info">عهدتك مفتوحة — المفروض في الدرج دلوقتي <b>${money(n(cs.shift.opening_amount) + n(cs.shift.live_in) - n(cs.shift.live_out))}</b>. <a href="#/cash">العهدة</a></div>`
+      : `<div class="alert info">العهدة مفتوحة باسم <b>${esc(cs.shift.user_name)}</b>. <a href="#/cash">العهدة</a></div>`)
+    : `<div class="alert warn">مفيش عهدة مفتوحة. أي محاسب هيبيع نقدي أو يحصّل لازم يفتح عهدته الأول. <a href="#/cash">افتح العهدة</a></div>`}
+  ${d.pending ? `<div class="alert warn">فيه <b>${d.pending}</b> طلب مستني موافقتك. <a href="#/approvals">افتح الموافقات</a></div>` : ''}
+  ${d.changes_today ? `<div class="alert ${d.changes_unseen ? 'warn' : 'info'}">${icon('edit')} فيه <b>${d.changes_today}</b> تعديل أو حذف النهارده${d.changes_unseen ? ` (<b>${d.changes_unseen}</b> لسه ماشفتهمش)` : ''}. <a href="#/changes">شوف التعديلات والحذف</a></div>` : ''}
+  ${needBackup ? `<div class="alert info">بقالك أكتر من أسبوع من غير نسخة احتياطية Excel. <a href="#/settings?tab=backup">نزّل نسخة دلوقتي</a></div>` : ''}
+  </div>
 
   <div class="tiles">
     ${app.can('sales') ? `<a href="#/sale" class="main">${icon('cart')}<b>بيع</b><span>فاتورة جديدة</span></a>` : ''}

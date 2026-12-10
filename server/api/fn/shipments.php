@@ -110,6 +110,7 @@ $FN['save_shipment'] = function (array $p) {
   }
   $others = q('SELECT id FROM shipment_items WHERE shipment_id = ? AND id NOT IN (' . in_list($keep) . ')', [$sid, ...$keep]);
   foreach ($others as $o) if (_shipitem_sold((int)$o['id']) > 0) fail('فيه صنف اتباع منه ومينفعش يتشال من النقلة');
+  _detach_voided_lines(array_map(fn($o) => (int)$o['id'], $others));
   ex('DELETE FROM shipment_items WHERE shipment_id = ? AND id NOT IN (' . in_list($keep) . ')', [$sid, ...$keep]);
   return _shipment_json($sid);
 };
@@ -123,6 +124,7 @@ $FN['delete_shipment'] = function (array $p) {
   foreach (q('SELECT id FROM shipment_items WHERE shipment_id = ?', [$sh['id']]) as $si) {
     if (_shipitem_sold((int)$si['id']) > 0) fail('النقلة دي اتباع منها ومينفعش تتمسح');
   }
+  _detach_voided_lines(array_map(fn($x) => (int)$x['id'], q('SELECT id FROM shipment_items WHERE shipment_id = ?', [$sh['id']])));
   ex('DELETE FROM shipments WHERE id = ?', [$sh['id']]);
   _log('void', 'shipment', (int)$sh['id'], 'حذف نقلة رقم ' . $sh['id'] . ' — ' . (qv('SELECT name FROM suppliers WHERE id = ?', [$sh['supplier_id']]) ?? ''), 0, _t($p, 'reason'));
   return ['ok' => true];

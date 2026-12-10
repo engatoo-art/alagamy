@@ -69,20 +69,23 @@ function _all_balances(): array {
   return array_map(fn($v) => r2($v), $b);
 }
 
+/** عدد الحاجات اللي مستنية موافقة المدير */
+function _pending_count(): int {
+  if (!_has('approve')) return 0;
+  return (int)qv("SELECT (SELECT COUNT(*) FROM sales WHERE approval_status = 'pending' AND NOT voided)
+    + (SELECT COUNT(*) FROM settlements WHERE status = 'pending')
+    + (SELECT COUNT(*) FROM customers WHERE credit_requested AND NOT credit_approved)
+    + (SELECT COUNT(*) FROM change_requests WHERE status = 'pending')")
+    + (_has('users') ? (int)qv('SELECT COUNT(*) FROM profiles WHERE NOT active AND deleted_at IS NULL AND purged_at IS NULL') : 0);
+}
+
 $FN['dashboard'] = function (array $p) {
   _need(null);
   $d = today();
   $s = q1("SELECT COUNT(*) n, COALESCE(SUM(grand_total), 0) t, COALESCE(SUM(CASE WHEN payment_type = 'cash' THEN grand_total END), 0) cash,
                   COALESCE(SUM(CASE WHEN payment_type = 'credit' THEN grand_total - paid_amount END), 0) credit FROM sales WHERE sale_date = ? AND NOT voided", [$d]);
   $pos = array_filter(_all_balances(), fn($v) => $v > 0);
-  $pending = 0;
-  if (_has('approve')) {
-    $pending = (int)qv("SELECT COUNT(*) FROM sales WHERE approval_status = 'pending' AND NOT voided")
-      + (int)qv("SELECT COUNT(*) FROM settlements WHERE status = 'pending'")
-      + (int)qv('SELECT COUNT(*) FROM customers WHERE credit_requested AND NOT credit_approved')
-      + (_has('users') ? (int)qv('SELECT COUNT(*) FROM profiles WHERE NOT active AND deleted_at IS NULL AND purged_at IS NULL') : 0)
-      + (int)qv("SELECT COUNT(*) FROM change_requests WHERE status = 'pending'");
-  }
+  $pending = _pending_count();
   $week = [];
   $wk = [];
   foreach (q('SELECT sale_date, SUM(grand_total) t FROM sales WHERE sale_date BETWEEN ? AND ? AND NOT voided GROUP BY sale_date', [date('Y-m-d', strtotime("$d -6 day")), $d]) as $r) $wk[$r['sale_date']] = $r['t'];
@@ -155,14 +158,15 @@ $FN['report_period'] = function (array $p) {
 $FN['report_debts'] = function (array $p) {
   _need_any(['reports', 'collections', 'customers']);
   $bals = _all_balances();
+  $allCrates = _all_crates();
+  $lp = []; foreach (q('SELECT customer_id id, MAX(pay_date) d FROM customer_payments WHERE NOT voided GROUP BY customer_id') as $r) $lp[$r['id']] = $r['d'];
+  $ls = []; foreach (q('SELECT customer_id id, MAX(sale_date) d FROM sales WHERE NOT voided AND customer_id IS NOT NULL GROUP BY customer_id') as $r) $ls[$r['id']] = $r['d'];
   $out = [];
   foreach (q('SELECT id, name, phone, credit_limit FROM customers') as $c) {
-    $bal = $bals[$c['id']] ?? 0.0;
-    $crates = _customer_crates((int)$c['id']);
+    $bal = r2((float)($bals[$c['id']] ?? 0.0));
+    $crates = $allCrates[(int)$c['id']] ?? [];
     if (abs($bal) < 0.005 && !$crates) continue;
-    $out[] = $c + ['balance' => $bal, 'crates' => $crates,
-      'last_payment' => qv('SELECT MAX(pay_date) FROM customer_payments WHERE customer_id = ? AND NOT voided', [$c['id']]),
-      'last_sale' => qv('SELECT MAX(sale_date) FROM sales WHERE customer_id = ? AND NOT voided', [$c['id']])];
+    $out[] = $c + ['balance' => $bal, 'crates' => $crates, 'last_payment' => $lp[$c['id']] ?? null, 'last_sale' => $ls[$c['id']] ?? null];
   }
   usort($out, fn($a, $b) => $b['balance'] <=> $a['balance']);
   return $out;

@@ -6,7 +6,23 @@ const PHP = CONFIG.BACKEND === 'php';
 const DEV = !PHP && !CONFIG.SUPABASE_URL;
 const TOKEN_KEY = 'alagamy_token';
 
+// شريط التحميل: بيبان بس لو السيرفر اتأخر أكتر من ربع ثانية
+let inflight = 0, barTimer = null;
+function busyStart() {
+  if (inflight++ === 0) {
+    if (!document.getElementById('loadbar')) document.body.insertAdjacentHTML('afterbegin', '<div id="loadbar" aria-hidden="true"></div>');
+    barTimer = setTimeout(() => document.body.classList.add('loading'), 250);
+  }
+}
+function busyEnd() {
+  if (--inflight <= 0) { inflight = 0; clearTimeout(barTimer); document.body.classList.remove('loading'); }
+}
+
 async function phpPost(fn, body, auth = true) {
+  busyStart();
+  try { return await phpPostRaw(fn, body, auth); } finally { busyEnd(); }
+}
+async function phpPostRaw(fn, body, auth) {
   const headers = { 'Content-Type': 'application/json' };
   const tok = localStorage.getItem(TOKEN_KEY);
   if (auth && tok) { headers.Authorization = 'Bearer ' + tok; headers['X-Auth-Token'] = tok; }

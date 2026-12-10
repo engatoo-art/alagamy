@@ -440,4 +440,42 @@ if PHP:
     assert abs(float(cl["difference"])) < 0.01, cl
     ok("سجل التعديلات ظاهر للكل، والمدير بيعلّم إنه شافه، والعهدة بتتقفل من غير عجز")
 
+if PHP:
+    # ===== السرعة: أرصدة الزباين محسوبة مرة واحدة لازم تطابق الحساب لكل زبون =====
+    lc = call(admin, "list_customers", {"include_inactive": True})
+    for c in lc:
+        st = call(admin, "customer_statement", {"id": c["id"]})
+        assert abs(float(st["balance"]) - float(c["balance"])) < 0.01, (c["name"], st["balance"], c["balance"])
+        assert sorted((x["crate_type_id"], x["count"]) for x in st["crates"]) == sorted((x["crate_type_id"], x["count"]) for x in c["crates"]), c["name"]
+    debts = {d["id"]: d for d in call(admin, "report_debts", {})}
+    for c in lc:
+        if abs(float(c["balance"])) >= 0.005 or c["crates"]:
+            assert c["id"] in debts and abs(float(debts[c["id"]]["balance"]) - float(c["balance"])) < 0.01, c["name"]
+    ok("أرصدة وصناديق كل الزباين (استعلام واحد) مطابقة للحساب الفردي")
+    # ===== الألوان =====
+    expect_error(newacc, "save_theme", {"brand": "#123456"}, "صلاحية")
+    expect_error(admin, "save_theme", {"brand": "red"}, "اللون")
+    r = call(admin, "save_theme", {"brand": "#1D4F91", "accent": "#f0a020", "paper": "#f2f5f9"})
+    assert '"#1d4f91"' in r["theme"], r
+    call(admin, "save_user", {"id": newacc, "perms": {"theme": True}})
+    call(newacc, "save_theme", {"brand": "#5a3d8a"})
+    assert "#5a3d8a" in call(acc, "app_bootstrap")["settings"]["theme"]
+    call(admin, "save_theme", {"reset": True})
+    assert call(admin, "app_bootstrap")["settings"]["theme"] == ""
+    ok("الألوان بتتحفظ للكل، بصلاحية، وبترجع للأصل")
+    # ===== حذف نقلة/صنف عليه فاتورة محذوفة مايبوظش =====
+    call(admin, "save_user", {"id": newacc, "perms": {"sales": True, "cash": True, "collections": True, "customers": True}})
+    if not call(admin, "current_shift").get("shift"):
+        call(admin, "open_shift")
+    sh2 = call(admin, "save_shipment", {"supplier_id": sup["id"], "items": [{"item_name": "جوافة", "qty": 5}]})
+    st2 = [x for x in call(admin, "list_stock") if x["shipment_id"] == sh2["id"]][0]
+    sv = call(admin, "create_sale", {"customer_id": cash_c["id"], "payment_type": "cash", "lines": [
+        {"shipment_item_id": st2["shipment_item_id"], "unit": "count", "qty": 1, "price": 30}]})
+    call(admin, "void_sale", {"id": sv["sale"]["id"], "reason": "تجربة"})
+    call(admin, "delete_shipment", {"id": sh2["id"]})
+    assert call(admin, "get_sale", {"id": sv["sale"]["id"]})["sale"]["voided"]
+    expect_error(admin, "create_sale", {"customer_id": cash_c["id"], "payment_type": "cash", "discount": -5, "lines": [
+        {"item_id": st2["item_id"], "unit": "count", "qty": 1, "price": 30}]}, "السالب")
+    ok("النقلة اللي عليها فاتورة محذوفة بتتمسح عادي والفاتورة المحذوفة بتفضل ظاهرة")
+
 print("\nكل الاختبارات نجحت ✔")

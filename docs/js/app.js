@@ -16,6 +16,10 @@ import * as set from './pages/settings.js';
 import * as login from './pages/login.js';
 import * as acct from './pages/accountants.js';
 import { autoBackup } from './backup.js';
+import { applyTheme, cachedTheme } from './theme.js';
+
+// الألوان اللي اتحفظت على الجهاز بتتطبق قبل أي حاجة علشان الشاشة ماتغيرش لونها وهي بتفتح
+if (cachedTheme()) applyTheme(cachedTheme(), { remember: false });
 
 export const app = {
   me: null, settings: null, crate_types: [], items: [], pending: 0,
@@ -24,8 +28,12 @@ export const app = {
   async reload() {
     const b = await api.rpc('app_bootstrap');
     Object.assign(app, { me: b.me, settings: b.settings, crate_types: b.crate_types || [], items: b.items || [] });
+    if (b.pending !== undefined) { app.pending = b.pending; app.changes = b.changes_unseen || 0; }
+    if (b.settings) applyTheme(b.settings.theme);
     return b;
   },
+  /** بيرجّع طلب اتبعت بدري (لو موجود) مرة واحدة بس */
+  take(fn) { const pr = app.prefetch?.[fn]; if (pr) delete app.prefetch[fn]; return pr || api.rpc(fn); },
   setChanges(nr) { app.changes = nr; const el = document.querySelector('[data-changes]'); if (el) { el.textContent = nr; el.classList.toggle('hidden', !nr); } },
   setPending(nr) { app.pending = nr; const el = document.querySelector('[data-pending]'); if (el) { el.textContent = nr; el.classList.toggle('hidden', !nr); } },
 };
@@ -129,6 +137,7 @@ let routeToken = 0;
 async function route() {
   const page = document.getElementById('page');
   if (!page) return;
+  if (app.settings) applyTheme(app.settings.theme, { remember: false }); // ألوان اتجربت ومااتحفظتش بترجع
   const raw = location.hash.replace(/^#/, '') || '/';
   const [path, qs] = raw.split('?');
   const query = Object.fromEntries(new URLSearchParams(qs || ''));
@@ -166,6 +175,11 @@ export async function start() {
   try {
     const s = await api.session();
     if (!s) return login.render(start);
+    // الرئيسية: بياناتها بتتطلب مع بيانات البرنامج في نفس الوقت بدل ما تستنى بعدها
+    if (/^#?\/?$/.test(location.hash)) {
+      const pf = (fn) => { const pr = api.rpc(fn); pr.catch(() => {}); return pr; };
+      app.prefetch = { dashboard: pf('dashboard'), current_shift: pf('current_shift') };
+    }
     await app.reload();
     if (!app.me.active) return pendingScreen();
     shell();
@@ -173,9 +187,6 @@ export async function start() {
     // برنامج الويندوز: نسخة Excel تلقائية كل 24 ساعة
     autoBackup(app);
     if (!window.__backupTimer) window.__backupTimer = setInterval(() => autoBackup(app), 60 * 60 * 1000);
-    if (app.can('approve')) {
-      api.rpc('dashboard').then((d) => { app.setPending(d.pending); app.setChanges(d.changes_unseen || 0); }).catch(() => {});
-    }
   } catch (e) {
     if (/تسجل دخول|الجلسة|غير موجود/.test(e.message)) { await api.logout(); return login.render(start); }
     document.body.innerHTML = `<div class="empty" style="padding-top:20vh"><b>مش قادر أوصل للسيرفر</b>${esc(e.message)}<br><br><button class="btn primary" data-reload>حاول تاني</button></div>`;

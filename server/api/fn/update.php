@@ -24,6 +24,7 @@ function run_migrations(): void {
   foreach (preg_split('/;\s*\n/', $sql) as $stmt) { if (trim($stmt) !== '') db()->exec($stmt); }
   // أعمدة اتضافت بعد أول نسخة بتتحط هنا: ensure_column('table', 'col', 'col TYPE ...');
   ensure_column('profiles', 'is_owner', 'is_owner TINYINT(1) NOT NULL DEFAULT 0');
+  ensure_column('shop_settings', 'theme', "theme VARCHAR(500) NOT NULL DEFAULT ''");
   ensure_column('cash_movements', 'voided', 'voided TINYINT NOT NULL DEFAULT 0');
   ensure_column('cash_movements', 'voided_by', 'voided_by CHAR(36) NULL');
   ensure_column('cash_movements', 'voided_at', 'voided_at DATETIME(6) NULL');
@@ -38,7 +39,8 @@ $FN['app_version'] = function (array $p) {
     $path = _site_root() . '/download/' . $f;
     $dl[$f] = is_file($path) ? date('Y-m-d H:i', (int)filemtime($path)) : null;
   }
-  return ['version' => _version(), 'php' => PHP_VERSION, 'downloads' => $dl];
+  $oc = function_exists('opcache_get_status') ? @opcache_get_status(false) : false;
+  return ['version' => _version(), 'php' => PHP_VERSION, 'downloads' => $dl, 'opcache' => is_array($oc) && !empty($oc['opcache_enabled'])];
 };
 
 // ملفات برنامج الكمبيوتر والموبايل بتتحفظ على الموقع نفسه في فولدر download/

@@ -18,6 +18,9 @@ $FN['app_bootstrap'] = function (array $p) {
     'settings' => q1('SELECT * FROM shop_settings WHERE id = 1'),
     'crate_types' => q('SELECT * FROM crate_types ORDER BY deposit DESC, name'),
     'items' => q('SELECT * FROM items ORDER BY name'),
+    // علشان أرقام الموافقات والتعديلات تبان في القايمة من أول ما البرنامج يفتح من غير طلب زيادة
+    'pending' => _pending_count(),
+    'changes_unseen' => _has('approve') ? (int)qv('SELECT COUNT(*) FROM activity_log WHERE seen_at IS NULL') : 0,
   ];
 };
 
@@ -162,6 +165,20 @@ $FN['save_user'] = function (array $p) {
 };
 
 // ---------------------------------------------------------------- الإعدادات
+// ألوان البرنامج: لون أساسي ولون مميز ولون الخلفية — بتتطبق على كل الأجهزة
+$FN['save_theme'] = function (array $p) {
+  _need_any(['theme', 'settings']);
+  $hex = function (string $k, string $def) use ($p): string {
+    $v = strtolower(_t($p, $k));
+    if ($v === '') return $def;
+    if (!preg_match('/^#[0-9a-f]{6}$/', $v)) fail('اللون مكتوب غلط');
+    return $v;
+  };
+  $t = _b($p, 'reset') ? '' : jenc(['brand' => $hex('brand', '#1f6b45'), 'accent' => $hex('accent', '#e89a0c'), 'paper' => $hex('paper', '#f4f6f1')]);
+  ex('UPDATE shop_settings SET theme = ?, updated_at = NOW(6) WHERE id = 1', [$t]);
+  return q1('SELECT * FROM shop_settings WHERE id = 1');
+};
+
 $FN['save_settings'] = function (array $p) {
   _need('settings');
   $s = q1('SELECT * FROM shop_settings WHERE id = 1');

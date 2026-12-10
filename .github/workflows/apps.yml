@@ -124,6 +124,7 @@ jobs:
           mkdir -p host/download && cp src/docs/download/.htaccess host/download/.htaccess
           cp src/server/README-hosting.md host/README-hosting.md
           echo "1.0.${{ github.run_number }} — $(date -u +%Y-%m-%d)" > host/version.txt
+          bash src/dev/build-host.sh host "1.0.${{ github.run_number }}"
           cd host && zip -qr ../Alagamy-hosting.zip . && cd .. && ls -la Alagamy-hosting.zip
       - name: Publish download links
         env:

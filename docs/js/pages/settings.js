@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { desktop, hostCall, saveToFolder, downloadBackup } from '../backup.js';
+import { THEMES, DEFAULT_THEME, applyTheme, parseTheme } from '../theme.js';
 import { esc, money, moneyT, n, icon, ok, err, busy, modal, formData, tag, PERMS, emptyState, todayISO, dateT, confirmBox, waLink } from '../ui.js';
 
 // لينك البرنامج اللي بيتبعت للمحاسب
@@ -14,9 +15,9 @@ const contactLinks = (u, text) => [
 export async function render({ app, el, query }) {
   const tabs = [
     ['shop', 'بيانات المحل', 'settings'], ['crates', 'الصناديق والرهن', 'settings'], ['items', 'الأصناف', 'settings'],
-    ['users', 'المستخدمين والصلاحيات', 'users'], ['backup', 'النسخة الاحتياطية', 'backup'],
+    ['users', 'المستخدمين والصلاحيات', 'users'], ['colors', 'الألوان', 'theme'], ['backup', 'النسخة الاحتياطية', 'backup'],
     ...(api.php ? [['update', 'تحديث البرنامج', 'admin']] : []),
-  ].filter((t) => (t[2] === 'users' || t[2] === 'admin' ? app.me.role === 'admin' : app.can(t[2])));
+  ].filter((t) => (t[2] === 'users' || t[2] === 'admin' ? app.me.role === 'admin' : t[2] === 'theme' ? app.can('theme') || app.can('settings') : app.can(t[2])));
   let tab = tabs.find((t) => t[0] === query.tab)?.[0] || tabs[0][0];
   el.innerHTML = `<div class="page-head"><h1>الإعدادات</h1></div>
     <div class="tabs" id="tabs">${tabs.map((t) => `<button data-t="${t[0]}">${t[1]}</button>`).join('')}</div><div id="body"></div>`;
@@ -24,7 +25,8 @@ export async function render({ app, el, query }) {
   const show = async () => {
     el.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
     body.innerHTML = '<div class="empty">جاري التحميل…</div>';
-    await ({ shop, crates, items, users, backup, update })[tab](app, body, query);
+    applyTheme(app.settings?.theme, { remember: false }); // لو جرّب ألوان ومحفظهاش
+    await ({ shop, crates, items, users, colors, backup, update })[tab](app, body, query);
   };
   el.querySelector('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) { tab = b.dataset.t; query.user = null; show().catch(err); } };
   await show();
@@ -252,6 +254,52 @@ async function update(app, body) {
     ok('ملفات التحميل اتحدثت');
     setTimeout(() => location.reload(), 1200);
   });
+}
+
+// ======================= الألوان =======================
+async function colors(app, body) {
+  const saved = parseTheme(app.settings?.theme);
+  let cur = { ...saved };
+  const same = (a, b) => a.brand === b.brand && a.accent === b.accent && a.paper === b.paper;
+  const draw = () => {
+    body.innerHTML = `<div class="panel"><div class="ph"><h2>${icon('settings')} ألوان البرنامج</h2>
+      <span class="muted small">بتتغير على كل الأجهزة (الكمبيوتر والموبايل) لكل المستخدمين</span></div><div class="pb grid">
+      <div class="swatches">${THEMES.map(([name, t]) => `<button type="button" class="swatch ${same(t, cur) ? 'on' : ''}" data-th="${esc(JSON.stringify(t))}" aria-pressed="${same(t, cur)}">
+        <span class="sw" style="background:linear-gradient(135deg, ${t.brand} 0 60%, ${t.accent} 60% 100%)"></span><b>${esc(name)}</b></button>`).join('')}</div>
+      <div class="grid g3" style="max-width:640px">
+        <label class="f">اللون الأساسي<input type="color" class="in color" name="brand" value="${cur.brand}"></label>
+        <label class="f">اللون المميز (الزراير الصفرا والتنبيهات)<input type="color" class="in color" name="accent" value="${cur.accent}"></label>
+        <label class="f">لون الخلفية<input type="color" class="in color" name="paper" value="${cur.paper}"></label>
+      </div>
+      <div class="theme-preview">
+        <div class="tp-side"><b>المعاينة</b><span class="tp-on">بيع جديد</span><span>الزباين</span></div>
+        <div class="tp-main"><div class="row"><button type="button" class="btn primary">${icon('check')} زرار أساسي</button><button type="button" class="btn warn">زرار مميز</button></div>
+          <div class="alert info">ده شكل رسالة عادية</div><div class="alert warn">ده شكل تنبيه</div></div>
+      </div>
+      <div class="row"><button class="btn primary lg" id="save" ${same(cur, saved) ? 'disabled' : ''}>${icon('check')} احفظ الألوان</button>
+        <button class="btn" id="reset">${icon('back')} رجّع الألوان الأصلية</button></div>
+      <div class="muted small">التغيير بيبان على الشاشة دي على طول علشان تجرب، ومش بيتحفظ غير لما تدوس "احفظ الألوان".</div>
+    </div></div>`;
+    body.querySelectorAll('[data-th]').forEach((b) => b.onclick = () => { cur = { ...JSON.parse(b.dataset.th) }; applyTheme(cur, { remember: false }); draw(); });
+    body.querySelectorAll('input.color').forEach((i) => i.oninput = () => {
+      cur[i.name] = i.value; applyTheme(cur, { remember: false });
+      body.querySelector('#save').disabled = same(cur, saved);
+      body.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('on', same(JSON.parse(s.dataset.th), cur)));
+    });
+    body.querySelector('#save').onclick = (e) => busy(e.currentTarget, async () => {
+      app.settings = await api.rpc('save_theme', cur);
+      applyTheme(app.settings.theme);
+      ok('اتحفظت الألوان — هتبان على كل الأجهزة');
+      colors(app, body);
+    });
+    body.querySelector('#reset').onclick = (e) => busy(e.currentTarget, async () => {
+      app.settings = await api.rpc('save_theme', { reset: true });
+      applyTheme(DEFAULT_THEME);
+      ok('رجعت الألوان الأصلية');
+      colors(app, body);
+    });
+  };
+  draw();
 }
 
 async function backup(app, body) {
